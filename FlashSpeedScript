@@ -1,0 +1,357 @@
+
+--[[
+    FLASH SYSTEM v1.0
+    For Roblox Studio
+    Place in StarterPlayerScripts as LocalScript
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- SETTINGS
+local SPEEDS = {40, 80, 150}
+local BOOST_MULTIPLIER = 1.4
+
+local MAX_ENERGY = 100
+local energy = MAX_ENERGY
+
+-- Energy drain per second
+local DRAIN = {
+    [40] = 7,
+    [80] = 13,
+    [150] = 22
+}
+
+local REGEN = 16
+
+local enabled = false
+local boosting = false
+local selectedSpeed = 40
+
+local character
+local humanoid
+local root
+local originalSpeed
+
+local particle
+
+local lightningColor = Color3.fromRGB(0, 200, 255)
+
+-- CHARACTER
+local function setupCharacter(char)
+    character = char
+    humanoid = char:WaitForChild("Humanoid")
+    root = char:WaitForChild("HumanoidRootPart")
+
+    originalSpeed = humanoid.WalkSpeed
+
+    if enabled then
+        humanoid.WalkSpeed = selectedSpeed
+    end
+end
+
+if Player.Character then
+    setupCharacter(Player.Character)
+end
+
+Player.CharacterAdded:Connect(setupCharacter)
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "FlashSystem"
+gui.ResetOnSpawn = false
+gui.Parent = PlayerGui
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(300, 390)
+main.Position = UDim2.new(0, 20, 0.3, 0)
+main.BackgroundColor3 = Color3.fromRGB(12, 17, 30)
+main.BorderSizePixel = 0
+main.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 14)
+corner.Parent = main
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(0, 170, 255)
+stroke.Thickness = 2
+stroke.Parent = main
+
+local function label(name, text, position, size, parent)
+    local obj = Instance.new("TextLabel")
+    obj.Name = name
+    obj.Text = text
+    obj.Position = position
+    obj.Size = size
+    obj.BackgroundTransparency = 1
+    obj.TextColor3 = Color3.new(1,1,1)
+    obj.TextScaled = true
+    obj.Font = Enum.Font.GothamBold
+    obj.Parent = parent
+    return obj
+end
+
+local function button(name, text, position, size)
+    local obj = Instance.new("TextButton")
+    obj.Name = name
+    obj.Text = text
+    obj.Position = position
+    obj.Size = size
+    obj.BackgroundColor3 = Color3.fromRGB(25, 45, 70)
+    obj.TextColor3 = Color3.new(1,1,1)
+    obj.TextScaled = true
+    obj.Font = Enum.Font.GothamBold
+    obj.BorderSizePixel = 0
+    obj.Parent = main
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = obj
+
+    return obj
+end
+
+label(
+    "Title",
+    "⚡ FLASH SYSTEM",
+    UDim2.new(0, 10, 0, 10),
+    UDim2.new(1, -20, 0, 40),
+    main
+)
+
+label(
+    "Subtitle",
+    "STAR LABS // SPEED CONTROL",
+    UDim2.new(0, 10, 0, 48),
+    UDim2.new(1, -20, 0, 20),
+    main
+)
+
+local activate = button(
+    "Activate",
+    "ACTIVATE FLASH",
+    UDim2.new(0, 15, 0, 80),
+    UDim2.new(1, -30, 0, 45)
+)
+
+local speedTitle = label(
+    "SpeedTitle",
+    "SELECT SPEED",
+    UDim2.new(0, 10, 0, 135),
+    UDim2.new(1, -20, 0, 25),
+    main
+)
+
+local speedButtons = {}
+
+for i, speed in ipairs(SPEEDS) do
+    local b = button(
+        "Speed" .. i,
+        speed .. " STUDS/S",
+        UDim2.new(0, 15 + (i-1)*95, 0, 165),
+        UDim2.new(0, 85, 0, 40)
+    )
+
+    speedButtons[i] = b
+
+    b.MouseButton1Click:Connect(function()
+        selectedSpeed = speed
+
+        if enabled and humanoid then
+            humanoid.WalkSpeed = speed
+        end
+    end)
+end
+
+local energyTitle = label(
+    "EnergyTitle",
+    "ENERGY: 100%",
+    UDim2.new(0, 15, 0, 220),
+    UDim2.new(1, -30, 0, 25),
+    main
+)
+
+local energyBackground = Instance.new("Frame")
+energyBackground.Position = UDim2.new(0, 15, 0, 250)
+energyBackground.Size = UDim2.new(1, -30, 0, 18)
+energyBackground.BackgroundColor3 = Color3.fromRGB(35, 40, 55)
+energyBackground.BorderSizePixel = 0
+energyBackground.Parent = main
+
+Instance.new("UICorner", energyBackground).CornerRadius =
+    UDim.new(1, 0)
+
+local energyBar = Instance.new("Frame")
+energyBar.Size = UDim2.new(1, 0, 1, 0)
+energyBar.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+energyBar.BorderSizePixel = 0
+energyBar.Parent = energyBackground
+
+Instance.new("UICorner", energyBar).CornerRadius =
+    UDim.new(1, 0)
+
+local boostButton = button(
+    "Boost",
+    "⚡ BOOST: OFF",
+    UDim2.new(0, 15, 0, 285),
+    UDim2.new(1, -30, 0, 40)
+)
+
+label(
+    "ColorTitle",
+    "LIGHTNING COLOR",
+    UDim2.new(0, 10, 0, 335),
+    UDim2.new(1, -20, 0, 20),
+    main
+)
+
+local colors = {
+    {name = "BLUE", color = Color3.fromRGB(0, 200, 255)},
+    {name = "PURPLE", color = Color3.fromRGB(170, 50, 255)},
+    {name = "YELLOW", color = Color3.fromRGB(255, 220, 0)}
+}
+
+for i, data in ipairs(colors) do
+    local b = button(
+        "Color" .. i,
+        data.name,
+        UDim2.new(0, 15 + (i-1)*95, 0, 360),
+        UDim2.new(0, 85, 0, 23)
+    )
+
+    b.MouseButton1Click:Connect(function()
+        lightningColor = data.color
+    end)
+end
+
+-- LIGHTNING PARTICLES
+local function createParticles()
+    if not root then return end
+
+    if particle then
+        particle:Destroy()
+    end
+
+    local attachment = Instance.new("Attachment")
+    attachment.Name = "FlashAttachment"
+    attachment.Parent = root
+
+    particle = Instance.new("ParticleEmitter")
+    particle.Name = "FlashLightning"
+    particle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+
+    particle.Color = ColorSequence.new(lightningColor)
+    particle.LightEmission = 1
+    particle.Rate = 35
+    particle.Lifetime = NumberRange.new(0.2, 0.45)
+    particle.Speed = NumberRange.new(3, 9)
+    particle.SpreadAngle = Vector2.new(180, 180)
+    particle.Rotation = NumberRange.new(0, 360)
+    particle.RotSpeed = NumberRange.new(-180, 180)
+    particle.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.3),
+        NumberSequenceKeypoint.new(1, 0)
+    })
+
+    particle.Parent = attachment
+end
+
+local function removeParticles()
+    if particle then
+        local attachment = particle.Parent
+        particle:Destroy()
+        particle = nil
+
+        if attachment then
+            attachment:Destroy()
+        end
+    end
+end
+
+-- FLASH ACTIVATION
+activate.MouseButton1Click:Connect(function()
+    enabled = not enabled
+
+    if humanoid then
+        if enabled then
+            humanoid.WalkSpeed = selectedSpeed
+            createParticles()
+            activate.Text = "DEACTIVATE FLASH"
+        else
+            humanoid.WalkSpeed = originalSpeed or 16
+            boosting = false
+            boostButton.Text = "⚡ BOOST: OFF"
+            removeParticles()
+            activate.Text = "ACTIVATE FLASH"
+        end
+    end
+end)
+
+-- BOOST
+boostButton.MouseButton1Click:Connect(function()
+    if not enabled then return end
+    if energy <= 0 then return end
+
+    boosting = not boosting
+
+    boostButton.Text = boosting and
+        "⚡ BOOST: ON" or "⚡ BOOST: OFF"
+end)
+
+-- UPDATE
+RunService.Heartbeat:Connect(function(dt)
+
+    if not enabled then return end
+
+    if not humanoid or humanoid.Health <= 0 then
+        return
+    end
+
+    if boosting and energy > 0 then
+        energy -= DRAIN[selectedSpeed] * dt
+
+        humanoid.WalkSpeed =
+            selectedSpeed * BOOST_MULTIPLIER
+
+        if energy <= 0 then
+            energy = 0
+            boosting = false
+            boostButton.Text = "⚡ BOOST: OFF"
+        end
+    else
+        energy = math.min(MAX_ENERGY, energy + REGEN * dt)
+        humanoid.WalkSpeed = selectedSpeed
+    end
+
+    -- Update energy bar
+    energyBar.Size = UDim2.new(
+        energy / MAX_ENERGY, 0, 1, 0
+    )
+
+    energyTitle.Text =
+        "ENERGY: " .. math.floor(energy) .. "%"
+
+    -- Update particle color
+    if particle then
+        particle.Color = ColorSequence.new(lightningColor)
+    end
+
+    -- Speed selection indicator
+    for i, speed in ipairs(SPEEDS) do
+        if selectedSpeed == speed then
+            speedButtons[i].BackgroundColor3 =
+                Color3.fromRGB(0, 120, 200)
+        else
+            speedButtons[i].BackgroundColor3 =
+                Color3.fromRGB(25, 45, 70)
+        end
+    end
+
+end)
+
+print("⚡ FLASH SYSTEM LOADED")
